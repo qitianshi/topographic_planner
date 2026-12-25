@@ -4,10 +4,10 @@
 #include <cmath>
 #include <iostream>
 
-namespace smooth {
+namespace {
 
 /** Interpolate two points by a factor 'c' */
-static grid_map::Position lerp(
+grid_map::Position lerp(
     const grid_map::Position &a,
     const grid_map::Position &b,
     float c
@@ -20,7 +20,7 @@ static grid_map::Position lerp(
 }
 
 /** Get the traversability value at a particular point in the map */
-static float get_trav(
+float get_trav(
     const grid_map::GridMap &map,
     const std::string &layer,
     const grid_map::Position &point
@@ -54,6 +54,10 @@ void step(
         prev = curr;    // Use original point for next iteration's base
     }
 }
+
+}    // namespace
+
+namespace smooth {
 
 /** Smooth an entire path using multiple steps */
 void apply(

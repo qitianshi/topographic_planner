@@ -1,6 +1,8 @@
 #pragma once
 
-#include "topographic_planner/pathfinder.hpp"
+#include <memory>
+#include <mutex>
+#include <string>
 
 #include <grid_map_core/grid_map_core.hpp>
 #include <grid_map_ros/grid_map_ros.hpp>
@@ -13,90 +15,77 @@
 #include <tf2_ros/transform_listener.h>
 #include <visualization_msgs/msg/marker_array.hpp>
 
-#include <memory>
-#include <mutex>
-#include <string>
+#include "topographic_planner/pathfinder.hpp"
 
 namespace topographic_planner {
 
 /** Action server node for topographic path planning */
 class TopographicPlannerNode : public nav2_util::LifecycleNode {
-  public:
-    using ComputePathToPose = nav2_msgs::action::ComputePathToPose;
-    using GoalHandleComputePathToPose =
-        rclcpp_action::ServerGoalHandle<ComputePathToPose>;
+ public:
+  using ComputePathToPose = nav2_msgs::action::ComputePathToPose;
+  using GoalHandleComputePathToPose =
+      rclcpp_action::ServerGoalHandle<ComputePathToPose>;
 
-    explicit TopographicPlannerNode(
-        const rclcpp::NodeOptions &options = rclcpp::NodeOptions()
-    );
-    ~TopographicPlannerNode() override;
+  explicit TopographicPlannerNode(
+      const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
+  ~TopographicPlannerNode() override;
 
-  protected:
-    nav2_util::CallbackReturn on_configure(
-        const rclcpp_lifecycle::State &state
-    ) override;
+ protected:
+  nav2_util::CallbackReturn on_configure(
+      const rclcpp_lifecycle::State& state) override;
 
-    nav2_util::CallbackReturn on_activate(
-        const rclcpp_lifecycle::State &state
-    ) override;
+  nav2_util::CallbackReturn on_activate(
+      const rclcpp_lifecycle::State& state) override;
 
-    nav2_util::CallbackReturn on_deactivate(
-        const rclcpp_lifecycle::State &state
-    ) override;
+  nav2_util::CallbackReturn on_deactivate(
+      const rclcpp_lifecycle::State& state) override;
 
-    nav2_util::CallbackReturn on_cleanup(
-        const rclcpp_lifecycle::State &state
-    ) override;
+  nav2_util::CallbackReturn on_cleanup(
+      const rclcpp_lifecycle::State& state) override;
 
-    nav2_util::CallbackReturn on_shutdown(
-        const rclcpp_lifecycle::State &state
-    ) override;
+  nav2_util::CallbackReturn on_shutdown(
+      const rclcpp_lifecycle::State& state) override;
 
-  private:
-    /** Executes the path search */
-    void execute();
+ private:
+  /** Executes the path search */
+  void execute();
 
-    /** Callback for grid_map subscription */
-    void map_callback(const grid_map_msgs::msg::GridMap::SharedPtr msg);
+  /** Callback for grid_map subscription */
+  void map_callback(const grid_map_msgs::msg::GridMap::SharedPtr msg);
 
-    /** Transforms a pose to a target frame */
-    bool transform_pose_to_frame(
-        const geometry_msgs::msg::PoseStamped &input_pose,
-        const std::string &target_frame,
-        const std::string &pose_name,
-        geometry_msgs::msg::PoseStamped &output_pose
-    );
+  /** Transforms a pose to a target frame */
+  bool transform_pose_to_frame(
+      const geometry_msgs::msg::PoseStamped& input_pose,
+      const std::string& target_frame, const std::string& pose_name,
+      geometry_msgs::msg::PoseStamped& output_pose);
 
-    /** Publishes search tree visualization markers */
-    void publish_search_tree(
-        const grid_map::Position &p1,
-        const grid_map::Position &p2,
-        int type
-    );
+  /** Publishes search tree visualization markers */
+  void publish_search_tree(const grid_map::Position& p1,
+                           const grid_map::Position& p2, int type);
 
-    // Node state
-    std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
-    std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
+  // Node state
+  std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
+  std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 
-    // Pub/subs and action server
-    std::unique_ptr<nav2_util::SimpleActionServer<ComputePathToPose>>
-        action_server_;
-    rclcpp::Subscription<grid_map_msgs::msg::GridMap>::SharedPtr map_sub_;
-    rclcpp_lifecycle::LifecyclePublisher<
-        visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
+  // Pub/subs and action server
+  std::unique_ptr<nav2_util::SimpleActionServer<ComputePathToPose>>
+      action_server_;
+  rclcpp::Subscription<grid_map_msgs::msg::GridMap>::SharedPtr map_sub_;
+  rclcpp_lifecycle::LifecyclePublisher<
+      visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
 
-    // Map cache
-    std::mutex map_mutex_;
-    std::shared_ptr<grid_map::GridMap> cached_map_;
-    std::string map_frame_id_;
+  // Map cache
+  std::mutex map_mutex_;
+  std::shared_ptr<grid_map::GridMap> cached_map_;
+  std::string map_frame_id_;
 
-    // Configuration & parameters
-    pathfinder::Config config_;
-    float resolution_;
-    int smooth_steps_;
+  // Configuration & parameters
+  pathfinder::Config config_;
+  float resolution_;
+  int smooth_steps_;
 
-    // Pathfinder object
-    pathfinder::Pathfinder pathfinder_;
+  // Pathfinder object
+  pathfinder::Pathfinder pathfinder_;
 };
 
-}    // namespace topographic_planner
+}  // namespace topographic_planner

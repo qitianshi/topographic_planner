@@ -16,6 +16,7 @@
 #include <visualization_msgs/msg/marker_array.hpp>
 
 #include "topographic_planner/pathfinder.hpp"
+#include "topographic_planner/smoother.hpp"
 
 namespace topographic_planner {
 
@@ -81,8 +82,9 @@ class TopographicPlannerNode : public nav2_util::LifecycleNode {
 
   // Configuration & parameters
   pathfinder::Config config_;
+  smoother::Config smoother_config_;
+  bool smoother_enabled_{true};
   float resolution_;
-  int smooth_steps_;
 
   // Pathfinder object
   pathfinder::Pathfinder pathfinder_;

@@ -25,7 +25,7 @@ find_package(visualization_msgs REQUIRED)
 # Core library
 add_library(topographic_planner_core STATIC
   src/pathfinder.cpp
-  src/smooth.cpp
+  src/smoother.cpp
 )
 target_include_directories(topographic_planner_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

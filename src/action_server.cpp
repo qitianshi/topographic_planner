@@ -7,7 +7,7 @@
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 #include "topographic_planner/pathfinder.hpp"
-#include "topographic_planner/smooth.hpp"
+#include "topographic_planner/smoother.hpp"
 
 namespace {
 
@@ -18,7 +18,6 @@ constexpr const char* search_tree_topic = "search_tree";
 
 // ROS param names
 constexpr const char* param_resolution = "resolution";
-constexpr const char* param_smooth_steps = "smooth_steps";
 constexpr const char* param_weight_grad = "weight_grad";
 constexpr const char* param_weight_xy_dist = "weight_xy_dist";
 constexpr const char* param_weight_trav = "weight_trav";
@@ -27,9 +26,20 @@ constexpr const char* param_max_gradient = "max_gradient";
 constexpr const char* param_elev_layer_name = "elevation_layer_name";
 constexpr const char* param_trav_layer_name = "traversability_layer_name";
 
+// Smoother ROS param names
+constexpr const char* param_smoother_enabled = "smoother.enabled";
+constexpr const char* param_smoother_w_data = "smoother.w_data";
+constexpr const char* param_smoother_w_smooth = "smoother.w_smooth";
+constexpr const char* param_smoother_w_trav = "smoother.w_trav";
+constexpr const char* param_smoother_w_slope = "smoother.w_slope";
+constexpr const char* param_smoother_max_iterations = "smoother.max_iterations";
+constexpr const char* param_smoother_tolerance = "smoother.tolerance";
+constexpr const char* param_smoother_max_step_ratio = "smoother.max_step_ratio";
+constexpr const char* param_smoother_max_trav_increase =
+    "smoother.max_trav_increase";
+
 // ROS param default values
 constexpr double default_resolution = 0.1;
-constexpr int default_smooth_steps = 10;
 constexpr double default_weight_grad = 1.26;
 constexpr double default_weight_xy_dist = 1.34;
 constexpr double default_weight_trav = 0.00706;
@@ -37,6 +47,17 @@ constexpr double default_weight_heuristic = 3.5;
 constexpr double default_max_gradient = 0.577;
 constexpr const char* default_elev_layer_name = "elevation";
 constexpr const char* default_trav_layer_name = "traversability";
+
+// Smoother ROS param default values
+constexpr bool default_smoother_enabled = true;
+constexpr double default_smoother_w_data = 0.2;
+constexpr double default_smoother_w_smooth = 0.3;
+constexpr double default_smoother_w_trav = 0.1;
+constexpr double default_smoother_w_slope = 0.05;
+constexpr int default_smoother_max_iterations = 50;
+constexpr double default_smoother_tolerance = 1e-4;
+constexpr double default_smoother_max_step_ratio = 0.5;
+constexpr double default_smoother_max_trav_increase = 50.0;
 
 constexpr double tf_timeout_sec = 1.0;
 
@@ -113,7 +134,6 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
   };
 
   declare_param(param_resolution, default_resolution);
-  declare_param(param_smooth_steps, default_smooth_steps);
   declare_param(param_weight_grad, default_weight_grad);
   declare_param(param_weight_xy_dist, default_weight_xy_dist);
   declare_param(param_weight_trav, default_weight_trav);
@@ -122,9 +142,19 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
   declare_param(param_elev_layer_name, default_elev_layer_name);
   declare_param(param_trav_layer_name, default_trav_layer_name);
 
+  declare_param(param_smoother_enabled, default_smoother_enabled);
+  declare_param(param_smoother_w_data, default_smoother_w_data);
+  declare_param(param_smoother_w_smooth, default_smoother_w_smooth);
+  declare_param(param_smoother_w_trav, default_smoother_w_trav);
+  declare_param(param_smoother_w_slope, default_smoother_w_slope);
+  declare_param(param_smoother_max_iterations, default_smoother_max_iterations);
+  declare_param(param_smoother_tolerance, default_smoother_tolerance);
+  declare_param(param_smoother_max_step_ratio, default_smoother_max_step_ratio);
+  declare_param(param_smoother_max_trav_increase,
+                default_smoother_max_trav_increase);
+
   // Retrieves params
   get_parameter(param_resolution, resolution_);
-  get_parameter(param_smooth_steps, smooth_steps_);
   get_parameter(param_weight_grad, config_.weights.grad);
   get_parameter(param_weight_xy_dist, config_.weights.xy_dist);
   get_parameter(param_weight_trav, config_.weights.trav);
@@ -132,6 +162,26 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
   get_parameter(param_max_gradient, config_.weights.max_grad);
   get_parameter(param_elev_layer_name, config_.elev_layer);
   get_parameter(param_trav_layer_name, config_.trav_layer);
+
+  int smoother_max_iterations = 0;
+  get_parameter(param_smoother_enabled, smoother_enabled_);
+  get_parameter(param_smoother_w_data, smoother_config_.w_data);
+  get_parameter(param_smoother_w_smooth, smoother_config_.w_smooth);
+  get_parameter(param_smoother_w_trav, smoother_config_.w_trav);
+  get_parameter(param_smoother_w_slope, smoother_config_.w_slope);
+  get_parameter(param_smoother_max_iterations, smoother_max_iterations);
+  get_parameter(param_smoother_tolerance, smoother_config_.tolerance);
+  get_parameter(param_smoother_max_step_ratio, smoother_config_.max_step_ratio);
+  get_parameter(param_smoother_max_trav_increase,
+                smoother_config_.max_trav_increase);
+
+  smoother_config_.max_iterations =
+      smoother_max_iterations > 0
+          ? static_cast<uint32_t>(smoother_max_iterations)
+          : 0u;
+  smoother_config_.max_grad = config_.weights.max_grad;
+  smoother_config_.elev_layer = config_.elev_layer;
+  smoother_config_.trav_layer = config_.trav_layer;
 
   // tf2 buffer and listener for transforming start/goal poses.
   tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());
@@ -330,9 +380,9 @@ void TopographicPlannerNode::execute() {
     return;
   }
 
-  // Smooths the path if requested.
-  if (smooth_steps_ > 0) {
-    smooth::apply(*map_copy, config_.trav_layer, smooth_steps_, path);
+  // Smooths the path if enabled.
+  if (smoother_enabled_ && smoother_config_.max_iterations > 0) {
+    smoother::smooth(*map_copy, smoother_config_, path);
   }
 
   result->path =

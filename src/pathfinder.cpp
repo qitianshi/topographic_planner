@@ -267,7 +267,6 @@ class Pathfinder::Solver {
   bool was_cancelled_ = false;
 
   // Constants
-  constexpr static float lethal_trav = 253.0f;
   constexpr static int parents_null_val_ = -1;
   constexpr static float edge_cost_infinity = INFINITY;
 

@@ -8,6 +8,9 @@
 
 namespace pathfinder {
 
+/** Traversability cost at or above which a cell is considered lethal */
+constexpr float lethal_trav = 253.0f;
+
 /** Weights and thresholds used by the A* edge cost function */
 struct Weights {
   float xy_dist;    ///< Weight of horizontal 2D distance

@@ -343,6 +343,8 @@ void TopographicPlannerNode::execute() {
     std::lock_guard<std::mutex> lock(map_mutex_);
     if (!cached_map_) {
       RCLCPP_ERROR_STREAM(get_logger(), "No grid map received yet!");
+      result->error_code = ComputePathToPose::Result::UNKNOWN;
+      result->error_msg = "No grid map received yet";
       action_server_->terminate_current(result);
       return;
     }

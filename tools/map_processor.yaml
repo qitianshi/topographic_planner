@@ -1,0 +1,129 @@
+# Offline Topographic GridMap Pre-Processor Configuration
+# =======================================================
+# Used by tools/process_map.py to convert a 3D point cloud (.e57 or .pcd) into
+# a ROS 2 bag containing a grid_map_msgs/msg/GridMap with elevation and
+# traversability layers compatible with topographic_planner_node.
+
+# Point Cloud Loading & Outlier Filtering
+# ---------------------------------------
+input:
+  # For .e57 files with multiple scans (scan_count > 1), apply each scan's
+  # embedded rigid transform and merge them into a single cloud.
+  # If false, only the first scan (index 0) is loaded.
+  merge_e57_scans: true
+
+outlier_filter:
+  # Run Open3D statistical outlier removal (SOR) before rasterizing (helps
+  # reduce noise).
+  enabled: true
+  # Number of nearest neighbors used to compute mean point distance.
+  nb_neighbors: 12
+  # Standard deviation multiplier threshold; points farther than
+  # (mean + std_ratio * std) from their neighbors are removed.
+  std_ratio: 2.0
+
+# Coordinate Origin Normalization
+# -------------------------------
+# Shifts coordinates by a global offset to normalise the origin. The applied
+# transformation (dx, dy, dz) is saved to <output_bag_dir>/processing_info.yaml
+# which can be used to recover the world->map TF.
+origin:
+  # Z-axis shift:
+  #   "none"   - keep raw Z coordinates unchanged
+  #   "min"    - shift lowest point to Z = 0
+  #   "mean"   - shift mean elevation to Z = 0
+  #   "median" - shift median elevation to Z = 0
+  normalize_z: "min"
+
+  # XY-plane shift:
+  #   "none"   - keep raw X/Y coordinates unchanged
+  #   "center" - shift bounding-box center to (0, 0)
+  #   "min"    - shift bounding-box minimum corner (min_x, min_y) to (0, 0)
+  normalize_xy: "none"
+
+  # Optional manual translation [dx, dy, dz] (meters) added AFTER automatic
+  # normalization (i.e. point_out = point_normalized + offset).
+  offset: [0.0, 0.0, 0.0]
+
+# Grid Rasterization
+# ------------------
+grid:
+  # Cell side length in meters. Should match the resolution expected by
+  # topographic_planner.
+  resolution: 0.1
+
+  # Minimum number of raw 3D points required in a cell to compute elevation
+  # and plane-fit roughness. Cells with fewer points are marked NaN in both
+  # layers (unknown). Minimum: 4.
+  min_points: 5
+
+# Cell Traversability
+# -------------------
+# For each valid cell, a local 2.5D plane z = a*x + b*y + c is fitted to the
+# cell's raw points via least squares (OLS). A smooth tilted plane in any
+# non-vertical orientation has roughness = 0 while vertical outcroppings
+# produce large residuals.
+# Roughness is linearly mapped from [0, lethal_threshold] -> [0, 252], and
+# any cell with roughness >= lethal_threshold is marked 254 (LETHAL_OBSTACLE).
+roughness:
+  # Aggregation metric for vertical point-to-plane residuals (in meters):
+  #   "percentile" - N-th percentile residual (tolerates noise)
+  #   "rms"        - root-mean-square residual (smooth average surface roughness)
+  #   "max"        - maximum residual (strict worst-case deviation in cell)
+  metric: "percentile"
+
+  # Percentile in (0, 100] used when metric == "percentile". Ignored otherwise.
+  percentile: 95.0
+
+  # Residual roughness (meters) at or above which a cell becomes lethal (254).
+  lethal_threshold: 0.10
+
+# Two-Zone Nav2-compatible Obstacle Inflation
+# --------------------------------------
+# Expands lethal obstacles (254) using Nav2 costmap_2d conventions:
+#   - 0        : FREE_SPACE
+#   - 1..252   : passable roughness or exponential inflation decay buffer
+#   - 253      : INSCRIBED_INFLATED_OBSTACLE (robot body would collide)
+#   - 254      : LETHAL_OBSTACLE (direct rough/impassable terrain)
+#   - NaN      : unobserved / empty cell (preserved as NaN)
+# Non-lethal costs combine via max(raw_roughness_cost, inflated_decay_cost).
+inflation:
+  # Enable or disable obstacle inflation.
+  enabled: true
+
+  # Robot inscribed footprint radius (meters). Cells within this distance of a
+  # lethal obstacle are marked 253 (impassable to Pathfinder, lethal_trav=253).
+  inscribed_radius: 0.40
+
+  # Outer inflation radius (meters, must be >= inscribed_radius). Between
+  # inscribed_radius and inflation_radius, cost decays exponentially:
+  #   cost = 252 * exp(-cost_scaling_factor * (dist - inscribed_radius))
+  inflation_radius: 1.00
+
+  # Exponential decay rate (1/meters). Higher values make the soft cost buffer
+  # drop off faster away from the inscribed ring.
+  cost_scaling_factor: 5.0
+
+  # If true, NaN (empty/unobserved) cells also act as inflation sources so the
+  # robot stays inscribed_radius away from scan edges and holes.
+  # If false (default), only observed lethal cells (254) are inflated.
+  inflate_unknown: false
+
+# ROS 2 GridMap Message & Bag Output
+# ----------------------------------
+ros:
+  # Coordinate frame stored in GridMap.header.frame_id.
+  frame_id: "map"
+
+  # Topic name recorded inside the output rosbag2.
+  topic: "/grid_map"
+
+  # Layer names in the GridMap message. Must match elevation_layer_name
+  # and traversability_layer_name in planner_params.yaml.
+  elevation_layer_name: "elevation"
+  traversability_layer_name: "traversability"
+
+  # rosbag2 storage backend: "sqlite3" or "mcap".
+  # NOTE: ROS 2 Jazzy's grid_map_ros::GridMapRosConverter::loadFromBag()
+  # hardcodes "sqlite3", so keep "sqlite3" for C++ grid_map_ros compatibility.
+  storage_id: "sqlite3"

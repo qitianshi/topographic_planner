@@ -1,4 +1,16 @@
-numpy==2.4.6
-pandas==3.0.3
-plotly==6.8.0
-scipy==1.17.1
+# PyPI dependencies for tools/process_map.py (Python 3.12+)
+#
+# In addition to these pip packages, tools/process_map.py requires the
+# following ROS 2 Jazzy system packages (installed via apt and exposed on
+# PYTHONPATH when /opt/ros/jazzy/setup.bash is sourced):
+#   - ros-jazzy-rclpy
+#   - ros-jazzy-rosbag2-py
+#   - ros-jazzy-grid-map-msgs
+#   - ros-jazzy-std-msgs
+#   - ros-jazzy-geometry-msgs
+
+numpy==2.5.5
+open3d==0.20.0
+pye57==0.6.0
+PyYAML==6.0.5
+scipy==1.18.1

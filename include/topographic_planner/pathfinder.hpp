@@ -44,6 +44,7 @@ enum class Result {
   StartOccupied,
   GoalOutsideMap,
   GoalOccupied,
+  MissingLayer,
   Cancelled
 };
 

@@ -26,6 +26,10 @@ class Pathfinder::Solver {
   Result solve(const grid_map::GridMap& map, const Config& config,
                const grid_map::Position& start, const grid_map::Position& dest,
                Path& path) {
+    if (!map.exists(config.elev_layer) || !map.exists(config.trav_layer)) {
+      return Result::MissingLayer;
+    }
+
     map_ = &map;
     config_ = &config;
     map_size_ = map_->getSize();

@@ -76,6 +76,8 @@ uint16_t to_action_result(pathfinder::Result result) {
       return nav2_msgs::action::ComputePathToPose::Result::GOAL_OUTSIDE_MAP;
     case pathfinder::Result::GoalOccupied:
       return nav2_msgs::action::ComputePathToPose::Result::GOAL_OCCUPIED;
+    case pathfinder::Result::MissingLayer:
+      return nav2_msgs::action::ComputePathToPose::Result::UNKNOWN;
     case pathfinder::Result::Cancelled:
       return nav2_msgs::action::ComputePathToPose::Result::NONE;
     default:
@@ -375,6 +377,14 @@ void TopographicPlannerNode::execute() {
   }
 
   if (pf_result != pathfinder::Result::FoundPath) {
+    if (pf_result == pathfinder::Result::MissingLayer) {
+      RCLCPP_ERROR_STREAM(get_logger(),
+                          "Grid map is missing required layer '"
+                              << config_.elev_layer << "' or '"
+                              << config_.trav_layer << "'");
+      result->error_msg = "Grid map is missing required elevation or "
+                          "traversability layer";
+    }
     result->error_code = to_action_result(pf_result);
     action_server_->terminate_current(result);
     return;

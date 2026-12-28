@@ -4,6 +4,7 @@
 
 #include <nav2_util/geometry_utils.hpp>
 #include <nav2_util/node_utils.hpp>
+#include <nav2_util/robot_utils.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 #include "topographic_planner/pathfinder.hpp"
@@ -25,6 +26,7 @@ constexpr const char* param_weight_heuristic = "weight_heuristic";
 constexpr const char* param_max_gradient = "max_gradient";
 constexpr const char* param_elev_layer_name = "elevation_layer_name";
 constexpr const char* param_trav_layer_name = "traversability_layer_name";
+constexpr const char* param_robot_base_frame = "robot_base_frame";
 
 // Smoother ROS param names
 constexpr const char* param_smoother_enabled = "smoother.enabled";
@@ -47,6 +49,7 @@ constexpr double default_weight_heuristic = 3.5;
 constexpr double default_max_gradient = 0.577;
 constexpr const char* default_elev_layer_name = "elevation";
 constexpr const char* default_trav_layer_name = "traversability";
+constexpr const char* default_robot_base_frame = "base_link";
 
 // Smoother ROS param default values
 constexpr bool default_smoother_enabled = true;
@@ -143,6 +146,7 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
   declare_param(param_max_gradient, default_max_gradient);
   declare_param(param_elev_layer_name, default_elev_layer_name);
   declare_param(param_trav_layer_name, default_trav_layer_name);
+  declare_param(param_robot_base_frame, default_robot_base_frame);
 
   declare_param(param_smoother_enabled, default_smoother_enabled);
   declare_param(param_smoother_w_data, default_smoother_w_data);
@@ -164,6 +168,7 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
   get_parameter(param_max_gradient, config_.weights.max_grad);
   get_parameter(param_elev_layer_name, config_.elev_layer);
   get_parameter(param_trav_layer_name, config_.trav_layer);
+  get_parameter(param_robot_base_frame, robot_base_frame_);
 
   int smoother_max_iterations = 0;
   get_parameter(param_smoother_enabled, smoother_enabled_);
@@ -352,11 +357,33 @@ void TopographicPlannerNode::execute() {
     map_frame = map_frame_id_;
   }
 
-  // Tries to transform poses to the map frame, or aborts if failed.
+  // Resolves start pose (explicit goal->start or current robot pose via TF)
+  // and transforms goal pose to the map frame.
   geometry_msgs::msg::PoseStamped start_pose, goal_pose;
-  if (!transform_pose_to_frame(goal->start, map_frame, "start", start_pose) ||
-      !transform_pose_to_frame(goal->goal, map_frame, "goal", goal_pose)) {
+  if (goal->use_start) {
+    if (!transform_pose_to_frame(goal->start, map_frame, "start", start_pose)) {
+      result->error_code = ComputePathToPose::Result::TF_ERROR;
+      result->error_msg = "Failed to transform start pose to map frame";
+      action_server_->terminate_current(result);
+      return;
+    }
+  } else {
+    if (!nav2_util::getCurrentPose(start_pose, *tf_buffer_, map_frame,
+                                   robot_base_frame_, tf_timeout_sec)) {
+      RCLCPP_ERROR_STREAM(get_logger(),
+                          "Could not get current robot pose in map frame '"
+                              << map_frame << "' from base frame '"
+                              << robot_base_frame_ << "'");
+      result->error_code = ComputePathToPose::Result::TF_ERROR;
+      result->error_msg = "Failed to get current robot pose from TF";
+      action_server_->terminate_current(result);
+      return;
+    }
+  }
+
+  if (!transform_pose_to_frame(goal->goal, map_frame, "goal", goal_pose)) {
     result->error_code = ComputePathToPose::Result::TF_ERROR;
+    result->error_msg = "Failed to transform goal pose to map frame";
     action_server_->terminate_current(result);
     return;
   }

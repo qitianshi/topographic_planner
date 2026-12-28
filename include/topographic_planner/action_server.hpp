@@ -85,6 +85,7 @@ class TopographicPlannerNode : public nav2_util::LifecycleNode {
   smoother::Config smoother_config_;
   bool smoother_enabled_{true};
   float resolution_;
+  std::string robot_base_frame_;
 
   // Pathfinder object
   pathfinder::Pathfinder pathfinder_;

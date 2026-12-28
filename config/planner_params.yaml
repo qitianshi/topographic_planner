@@ -8,6 +8,7 @@ topographic_planner_node:
     max_gradient: 0.577
     elevation_layer_name: "elevation"
     traversability_layer_name: "traversability"
+    robot_base_frame: "base_link"
     smoother:
       enabled: true
       w_data: 0.2

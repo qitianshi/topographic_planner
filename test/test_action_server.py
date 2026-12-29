@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 import os
-import threading
 import time
 from typing import Callable
 import unittest
@@ -29,7 +28,6 @@ from nav_msgs.msg import Path as NavPath
 import pytest
 import rclpy
 from rclpy.action import ActionClient
-from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Float32MultiArray, Header, MultiArrayDimension
@@ -180,8 +178,6 @@ class TestActionServerIntegration(unittest.TestCase):
     """Tier 2 integration tests verifying TopographicPlannerNode's ROS/Nav2 contracts."""
 
     node: Node
-    executor: MultiThreadedExecutor
-    spin_thread: threading.Thread
     tf_broadcaster: tf2_ros.StaticTransformBroadcaster
     map_qos: QoSProfile
 
@@ -189,10 +185,6 @@ class TestActionServerIntegration(unittest.TestCase):
     def setUpClass(cls) -> None:
         rclpy.init()
         cls.node = rclpy.create_node("test_action_server_client")
-        cls.executor = MultiThreadedExecutor(num_threads=2)
-        cls.executor.add_node(cls.node)
-        cls.spin_thread = threading.Thread(target=cls.executor.spin, daemon=True)
-        cls.spin_thread.start()
 
         cls.map_qos = QoSProfile(
             depth=1,
@@ -213,14 +205,26 @@ class TestActionServerIntegration(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.executor.shutdown()
         cls.node.destroy_node()
         rclpy.shutdown()
+
+    def _spin_for(self, duration_sec: float) -> None:
+        deadline = time.monotonic() + duration_sec
+        while time.monotonic() < deadline:
+            rclpy.spin_once(self.node, timeout_sec=0.02)
+
+    def _spin_until(
+        self, predicate: Callable[[], bool], timeout_sec: float = 2.0
+    ) -> bool:
+        deadline = time.monotonic() + timeout_sec
+        while not predicate() and time.monotonic() < deadline:
+            rclpy.spin_once(self.node, timeout_sec=0.02)
+        return predicate()
 
     def _wait_future(self, future: rclpy.Future, timeout_sec: float = 10.0) -> object:
         deadline = time.monotonic() + timeout_sec
         while not future.done() and time.monotonic() < deadline:
-            time.sleep(0.01)
+            rclpy.spin_once(self.node, timeout_sec=0.02)
         self.assertTrue(future.done(), f"Timed out after {timeout_sec}s waiting for future")
         return future.result()
 
@@ -424,9 +428,7 @@ class TestActionServerIntegration(unittest.TestCase):
         self.assertGreater(plan_ns, 0)
 
         # /plan topic must receive the published path
-        deadline = time.monotonic() + 2.0
-        while not plans_received and time.monotonic() < deadline:
-            time.sleep(0.02)
+        self.assertTrue(self._spin_until(lambda: bool(plans_received), timeout_sec=2.0))
         self.assertEqual(len(plans_received), 1)
         self.assertEqual(len(plans_received[0].poses), len(res.path.poses))
 
@@ -623,7 +625,7 @@ class TestActionServerIntegration(unittest.TestCase):
                     f"Expected non-empty error_msg for {label}",
                 )
 
-        time.sleep(0.2)
+        self._spin_for(0.2)
         self.assertEqual(
             len(plans_received), 0, "Failed plans must not publish on /plan"
         )
@@ -676,10 +678,10 @@ class TestActionServerIntegration(unittest.TestCase):
         )
         self.assertTrue(accepted)
         self.assertEqual(status, GoalStatus.STATUS_SUCCEEDED)
-        deadline = time.monotonic() + 2.0
-        while not markers_received and time.monotonic() < deadline:
-            time.sleep(0.02)
-        time.sleep(0.1)
+        self.assertTrue(
+            self._spin_until(lambda: bool(markers_received), timeout_sec=2.0)
+        )
+        self._spin_for(0.1)
         self.assertEqual(len(markers_received), 1, "Expected 1 batched MarkerArray")
         m = markers_received[0].markers[0]
         self.assertEqual(m.type, Marker.LINE_LIST)
@@ -697,9 +699,9 @@ class TestActionServerIntegration(unittest.TestCase):
         )
         self.assertTrue(accepted)
         self.assertEqual(status, GoalStatus.STATUS_ABORTED)
-        deadline = time.monotonic() + 2.0
-        while not markers_received and time.monotonic() < deadline:
-            time.sleep(0.02)
+        self.assertTrue(
+            self._spin_until(lambda: bool(markers_received), timeout_sec=2.0)
+        )
         self.assertEqual(len(markers_received), 1)
         self.assertEqual(markers_received[0].markers[0].action, Marker.ADD)
         self.assertGreater(len(markers_received[0].markers[0].points), 0)
@@ -713,9 +715,9 @@ class TestActionServerIntegration(unittest.TestCase):
         )
         self.assertTrue(accepted)
         self.assertEqual(status, GoalStatus.STATUS_SUCCEEDED)
-        deadline = time.monotonic() + 2.0
-        while not markers_received and time.monotonic() < deadline:
-            time.sleep(0.02)
+        self.assertTrue(
+            self._spin_until(lambda: bool(markers_received), timeout_sec=2.0)
+        )
         self.assertEqual(len(markers_received), 1)
         self.assertEqual(markers_received[0].markers[0].action, Marker.DELETE)
 

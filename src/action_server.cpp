@@ -46,24 +46,15 @@ constexpr double default_weight_grad = 1.26;
 constexpr double default_weight_xy_dist = 1.34;
 constexpr double default_weight_trav = 0.00706;
 constexpr double default_weight_heuristic = 3.5;
-constexpr double default_max_gradient = 0.577;
+constexpr double default_max_gradient = 0.577;  // tan(30 deg)
 constexpr const char* default_elev_layer_name = "elevation";
 constexpr const char* default_trav_layer_name = "traversability";
 constexpr const char* default_robot_base_frame = "base_link";
 constexpr bool default_publish_search_tree = false;
-
-// Smoother ROS param default values
 constexpr bool default_smoother_enabled = true;
-constexpr double default_smoother_w_data = 0.2;
-constexpr double default_smoother_w_smooth = 0.3;
-constexpr double default_smoother_w_trav = 0.1;
-constexpr double default_smoother_w_slope = 0.05;
-constexpr int default_smoother_max_iterations = 50;
-constexpr double default_smoother_tolerance = 1e-4;
-constexpr double default_smoother_max_step_ratio = 0.5;
-constexpr double default_smoother_max_trav_increase = 50.0;
 
 constexpr double tf_timeout_sec = 1.0;
+constexpr double search_tree_line_width_m = 0.05;
 
 /** Converts `pathfinder::Result` to `ComputePathToPose::Result` */
 uint16_t to_action_result(pathfinder::Result result) {
@@ -192,16 +183,25 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
   declare_param(param_robot_base_frame, default_robot_base_frame);
   declare_param(param_publish_search_tree, default_publish_search_tree);
 
+  // Reuse smoother::Config's member defaults as the single C++ source of truth
+  const smoother::Config default_smoother;
   declare_param(param_smoother_enabled, default_smoother_enabled);
-  declare_param(param_smoother_w_data, default_smoother_w_data);
-  declare_param(param_smoother_w_smooth, default_smoother_w_smooth);
-  declare_param(param_smoother_w_trav, default_smoother_w_trav);
-  declare_param(param_smoother_w_slope, default_smoother_w_slope);
-  declare_param(param_smoother_max_iterations, default_smoother_max_iterations);
-  declare_param(param_smoother_tolerance, default_smoother_tolerance);
-  declare_param(param_smoother_max_step_ratio, default_smoother_max_step_ratio);
+  declare_param(param_smoother_w_data,
+                static_cast<double>(default_smoother.w_data));
+  declare_param(param_smoother_w_smooth,
+                static_cast<double>(default_smoother.w_smooth));
+  declare_param(param_smoother_w_trav,
+                static_cast<double>(default_smoother.w_trav));
+  declare_param(param_smoother_w_slope,
+                static_cast<double>(default_smoother.w_slope));
+  declare_param(param_smoother_max_iterations,
+                static_cast<int>(default_smoother.max_iterations));
+  declare_param(param_smoother_tolerance,
+                static_cast<double>(default_smoother.tolerance));
+  declare_param(param_smoother_max_step_ratio,
+                static_cast<double>(default_smoother.max_step_ratio));
   declare_param(param_smoother_max_trav_increase,
-                default_smoother_max_trav_increase);
+                static_cast<double>(default_smoother.max_trav_increase));
 
   // Retrieves params
   get_parameter(param_weight_grad, config_.weights.grad);
@@ -340,7 +340,7 @@ void TopographicPlannerNode::publish_search_tree_markers(
   } else {
     marker.type = visualization_msgs::msg::Marker::LINE_LIST;
     marker.action = visualization_msgs::msg::Marker::ADD;
-    marker.scale.x = 0.05;
+    marker.scale.x = search_tree_line_width_m;
     marker.color.a = 1.0;
     marker.color.r = 0.0;
     marker.color.g = 1.0;

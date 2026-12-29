@@ -40,6 +40,11 @@ COST_INSCRIBED: float = 253.0
 COST_LETHAL: float = 254.0
 
 MIN_ALLOWED_CELL_POINTS: int = 4
+# Numerical rank thresholds for the 2x2 XY scatter matrix Moore-Penrose
+# pseudoinverse during per-cell OLS plane fitting (drops near-zero eigenvalues
+# for collinear scan lines or degenerate identical-XY points).
+EIGVAL_REL_TOL: float = 1e-10
+EIGVAL_ABS_FLOOR: float = 1e-12
 SUMMARY_WIDTH: int = 78
 
 NormalizeZMode = Literal["none", "min", "mean", "median"]
@@ -501,7 +506,7 @@ def rasterize_terrain(
 
     rhs = np.column_stack((sxz, syz))  # (K, 2)
     evals, evecs = np.linalg.eigh(xy_scatter)  # evals ascending: (K, 2), evecs: (K, 2, 2)
-    tol = 1e-10 * np.maximum(evals[:, 1:2], 1e-12)
+    tol = EIGVAL_REL_TOL * np.maximum(evals[:, 1:2], EIGVAL_ABS_FLOOR)
     inv_evals = np.where(evals > tol, 1.0 / np.where(evals > tol, evals, 1.0), 0.0)
     proj = np.einsum("kji,kj->ki", evecs, rhs)  # V^T @ rhs
     slopes = np.einsum("kij,kj->ki", evecs, inv_evals * proj)  # (K, 2): [a, b]

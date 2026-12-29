@@ -196,9 +196,10 @@ class Pathfinder::Solver {
 
     int iter_cnt = 0;
     while (!open_list_.empty()) {
-      // Periodically checks if the planner has been cancelled.
-      if (++iter_cnt % 100 == 0 && config_->abort_check_callback &&
-          config_->abort_check_callback()) {
+      // Periodically checks if the planner has been cancelled to amortize
+      // callback overhead across expansions.
+      if (++iter_cnt % abort_check_interval_ == 0 &&
+          config_->abort_check_callback && config_->abort_check_callback()) {
         was_cancelled_ = true;
         return false;
       }
@@ -283,6 +284,7 @@ class Pathfinder::Solver {
 
   // Constants
   constexpr static int parents_null_val_ = -1;
+  constexpr static int abort_check_interval_ = 100;
   constexpr static float edge_cost_infinity = INFINITY;
 
   // Search state

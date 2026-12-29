@@ -7,8 +7,21 @@
 
 namespace {
 
+// Nav2 costmap_2d ceiling (NO_INFORMATION = 255); used to normalize gradients
+// and push waypoints away from OOB/NaN borders.
 constexpr float max_trav_cost = 255.0f;
+// Minimum allowed distance (m) between adjacent waypoints to prevent division
+// by zero in slope calculations when waypoints cluster.
 constexpr double min_segment_dist = 1e-4;
+// Distance floor (as a fraction of map resolution) used in compute_slope_grad
+// to prevent 1/d^2 blow-up when adjacent waypoints move close together.
+constexpr double slope_grad_min_dist_ratio = 0.25;
+// Quarter-cell ray sampling spacing (fraction of resolution) and minimum step
+// count (at least 1 interior midpoint) so segments cannot skip over thin
+// 1-cell obstacles or narrow steep ridges.
+constexpr double ray_step_ratio = 0.25;
+constexpr int min_ray_steps = 2;
+// Line-search step multipliers tried in order when a full step is infeasible.
 constexpr std::array<float, 3> backtrack_alphas = {1.0f, 0.5f, 0.25f};
 
 /** Samples nearest-cell traversability value; returns false if OOB or NaN */
@@ -161,7 +174,7 @@ grid_map::Position compute_slope_grad(const grid_map::GridMap& map,
   const grid_map::Position grad_z =
       compute_elev_grad(map, elev_mat, res, p_curr);
 
-  const double min_d = 0.25 * res;
+  const double min_d = slope_grad_min_dist_ratio * res;
   const grid_map::Position v1 = p_curr - p_prev;
   const double d1 = std::max(v1.norm(), min_d);
   const double s1 = static_cast<double>(z_curr - z_prev) / d1;
@@ -183,8 +196,9 @@ bool is_segment_clear(const grid_map::GridMap& map,
   const double dist = (b - a).norm();
   if (dist < min_segment_dist) return true;
 
-  const int num_steps =
-      std::max(2, static_cast<int>(std::ceil(dist / (0.25 * res))));
+  const int num_steps = std::max(
+      min_ray_steps,
+      static_cast<int>(std::ceil(dist / (ray_step_ratio * res))));
   const double step_dist = dist / static_cast<double>(num_steps);
 
   float prev_z = z_a;

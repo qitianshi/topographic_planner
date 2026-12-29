@@ -91,6 +91,27 @@ if(BUILD_TESTING)
   add_executable(verify_grid_map_bag test/verify_grid_map_bag.cpp)
   target_link_libraries(verify_grid_map_bag topographic_planner_core)
   ament_target_dependencies(verify_grid_map_bag grid_map_core grid_map_ros)
+
+  find_package(launch_testing_ament_cmake REQUIRED)
+  # Prefer the system ROS Python interpreter when available so pyenv/virtualenv
+  # shims don't hide ROS launch_testing's system dependencies (e.g. lark).
+  find_program(ROS_LAUNCH_TEST_PYTHON NAMES python3 PATHS /usr/bin NO_DEFAULT_PATH)
+  if(NOT ROS_LAUNCH_TEST_PYTHON)
+    set(ROS_LAUNCH_TEST_PYTHON "${PYTHON_EXECUTABLE}")
+  endif()
+
+  add_launch_test(
+    test/test_launch.py
+    TARGET test_launch
+    TIMEOUT 60
+    PYTHON_EXECUTABLE "${ROS_LAUNCH_TEST_PYTHON}"
+  )
+  add_launch_test(
+    test/test_action_server.py
+    TARGET test_action_server
+    TIMEOUT 90
+    PYTHON_EXECUTABLE "${ROS_LAUNCH_TEST_PYTHON}"
+  )
 endif()
 
 ament_export_include_directories(include)

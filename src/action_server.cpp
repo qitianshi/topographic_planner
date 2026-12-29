@@ -89,6 +89,29 @@ uint16_t to_action_result(pathfinder::Result result) {
   }
 }
 
+/** Converts `pathfinder::Result` to a descriptive error message */
+std::string to_error_message(pathfinder::Result result) {
+  switch (result) {
+    case pathfinder::Result::FoundPath:
+    case pathfinder::Result::Cancelled:
+      return "";
+    case pathfinder::Result::NoPath:
+      return "No valid path found from start to goal";
+    case pathfinder::Result::StartOutsideMap:
+      return "Start pose is outside grid map bounds";
+    case pathfinder::Result::StartOccupied:
+      return "Start pose is in a lethal or unobserved grid cell";
+    case pathfinder::Result::GoalOutsideMap:
+      return "Goal pose is outside grid map bounds";
+    case pathfinder::Result::GoalOccupied:
+      return "Goal pose is in a lethal or unobserved grid cell";
+    case pathfinder::Result::MissingLayer:
+      return "Grid map is missing required elevation or traversability layer";
+    default:
+      return "Unknown pathfinding error";
+  }
+}
+
 /** Samples elevation at a world position (bilinear with nearest-cell fallback) */
 double sample_elevation(const grid_map::GridMap& map,
                         const std::string& elev_layer,
@@ -464,10 +487,9 @@ void TopographicPlannerNode::execute() {
                           "Grid map is missing required layer '"
                               << config_.elev_layer << "' or '"
                               << config_.trav_layer << "'");
-      result->error_msg = "Grid map is missing required elevation or "
-                          "traversability layer";
     }
     result->error_code = to_action_result(pf_result);
+    result->error_msg = to_error_message(pf_result);
     action_server_->terminate_current(result);
     return;
   }

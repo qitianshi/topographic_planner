@@ -1,6 +1,5 @@
 #include "topographic_planner/action_server.hpp"
 
-#include <chrono>
 #include <cmath>
 
 #include <nav2_util/geometry_utils.hpp>
@@ -443,7 +442,7 @@ void TopographicPlannerNode::execute() {
 
   // Performs search and optional smoothing, timed with a monotonic steady clock
   // so planning_time is unaffected by use_sim_time or system clock jumps.
-  const auto plan_start_time = std::chrono::steady_clock::now();
+  const auto plan_start_time = steady_clock_.now();
   pathfinder::Path path;
   pathfinder::Result pf_result =
       pathfinder_.search(*map_copy, search_config, start_pos, dest_pos, path);
@@ -477,10 +476,7 @@ void TopographicPlannerNode::execute() {
     smoother::smooth(*map_copy, smoother_config_, path);
   }
 
-  const auto planning_duration =
-      std::chrono::duration_cast<std::chrono::nanoseconds>(
-          std::chrono::steady_clock::now() - plan_start_time);
-  result->planning_time = rclcpp::Duration(planning_duration);
+  result->planning_time = steady_clock_.now() - plan_start_time;
   result->path = to_ros_path(path, *map_copy, config_.elev_layer, map_frame,
                              now(), goal_pose.pose.orientation);
   if (plan_pub_ && plan_pub_->get_subscription_count() > 0) {

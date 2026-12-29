@@ -68,6 +68,7 @@ class TopographicPlannerNode : public nav2_util::LifecycleNode {
       const std::string& frame_id);
 
   // Node state
+  rclcpp::Clock steady_clock_{RCL_STEADY_TIME};
   std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 

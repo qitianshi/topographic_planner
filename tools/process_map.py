@@ -8,7 +8,7 @@ compatible with `topographic_planner_node` (and C++
 
 Usage:
     python tools/process_map.py <input.{e57,pcd}> <output_bag_dir> \
-        [--config tools/map_processor.yaml] [--overwrite]
+        [--config tools/process_map_params.yaml] [--overwrite]
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ Float64Array = NDArray[np.float64]
 Float32Array = NDArray[np.float32]
 BoolArray = NDArray[np.bool_]
 
-DEFAULT_CONFIG_PATH: Path = Path(__file__).resolve().parent / "map_processor.yaml"
+DEFAULT_CONFIG_PATH: Path = Path(__file__).resolve().parent / "process_map_params.yaml"
 
 
 @dataclass(frozen=True)

@@ -19,7 +19,7 @@ from pathlib import Path
 import shutil
 import sys
 import time
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from geometry_msgs.msg import Point, Pose, Quaternion
 from grid_map_msgs.msg import GridMap, GridMapInfo
@@ -326,7 +326,7 @@ def _load_e57(path: Path, merge_scans: bool) -> Float64Array:
 
 def _load_pcd(path: Path) -> Float64Array:
     """Reads XYZ points from a .pcd file using Open3D."""
-    cloud = o3d.io.read_point_cloud(str(path))
+    cloud = o3d.io.read_point_cloud(path)
     points: Float64Array = np.asarray(cloud.points, dtype=np.float64)
     if points.ndim != 2 or points.shape[1] != 3:
         return np.empty((0, 3), dtype=np.float64)
@@ -545,9 +545,13 @@ def compute_traversability(
     if infl_cfg.enabled:
         source_mask = lethal_mask | (~valid_mask) if infl_cfg.inflate_unknown else lethal_mask
         if np.any(source_mask):
-            dist_m: Float64Array = (
-                ndimage.distance_transform_edt(~source_mask) * resolution
+            dist_cells = cast(
+                Float64Array,
+                ndimage.distance_transform_edt(
+                    ~source_mask, return_distances=True, return_indices=False
+                ),
             )
+            dist_m: Float64Array = dist_cells * resolution
 
             # Zone 1: Inscribed ring (within robot footprint radius) -> 253
             inscribed_mask = (
@@ -665,7 +669,13 @@ def write_rosbag(
             serialization_format="cdr",
         )
     )
-    writer.write(ros_cfg.topic, serialize_message(msg), stamp_ns)
+    # rosbag2_py's pybind11 stub types the serialized CDR payload as str,
+    # though it accepts bytes at runtime.
+    writer.write(
+        ros_cfg.topic,
+        serialize_message(msg),  # pyright: ignore[reportArgumentType]
+        stamp_ns,
+    )
     del writer
 
 

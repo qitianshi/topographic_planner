@@ -174,28 +174,38 @@ grid_map::Position compute_slope_grad(const grid_map::GridMap& map,
          ((s2 * s2) / (d2 * d2)) * v2;
 }
 
-/** Checks intermediate points along a segment for lethal/NaN clearance */
+/** Checks intermediate points along a segment for lethal, NaN, and slope safety */
 bool is_segment_clear(const grid_map::GridMap& map,
                       const grid_map::Matrix& trav_mat,
                       const grid_map::Matrix& elev_mat, double res,
-                      const grid_map::Position& a,
-                      const grid_map::Position& b) {
+                      float max_grad, const grid_map::Position& a, float z_a,
+                      const grid_map::Position& b, float z_b) {
   const double dist = (b - a).norm();
   if (dist < min_segment_dist) return true;
 
   const int num_steps =
       std::max(2, static_cast<int>(std::ceil(dist / (0.25 * res))));
-  for (int k = 1; k < num_steps; ++k) {
-    const double t = static_cast<double>(k) / num_steps;
-    const grid_map::Position sample = a + t * (b - a);
+  const double step_dist = dist / static_cast<double>(num_steps);
 
-    grid_map::Index idx;
-    if (!map.getIndex(sample, idx)) return false;
+  float prev_z = z_a;
+  for (int k = 1; k <= num_steps; ++k) {
+    float cur_z = z_b;
+    if (k < num_steps) {
+      const double t = static_cast<double>(k) / num_steps;
+      const grid_map::Position sample = a + t * (b - a);
 
-    const float trav = trav_mat(idx(0), idx(1));
-    const float elev = elev_mat(idx(0), idx(1));
-    if (!std::isfinite(trav) || !std::isfinite(elev)) return false;
-    if (trav >= pathfinder::lethal_trav) return false;
+      grid_map::Index idx;
+      if (!map.getIndex(sample, idx)) return false;
+
+      const float trav = trav_mat(idx(0), idx(1));
+      const float elev = elev_mat(idx(0), idx(1));
+      if (!std::isfinite(trav) || !std::isfinite(elev)) return false;
+      if (trav >= pathfinder::lethal_trav) return false;
+      if (!sample_elev(map, elev_mat, res, sample, cur_z)) return false;
+    }
+
+    if (std::abs(cur_z - prev_z) / step_dist >= max_grad) return false;
+    prev_z = cur_z;
   }
   return true;
 }
@@ -228,8 +238,10 @@ bool is_feasible(const grid_map::GridMap& map, const grid_map::Matrix& trav_mat,
   if (std::abs(z_cand - z_prev) / d1 >= config.max_grad) return false;
   if (std::abs(z_next - z_cand) / d2 >= config.max_grad) return false;
 
-  if (!is_segment_clear(map, trav_mat, elev_mat, res, p_prev, cand) ||
-      !is_segment_clear(map, trav_mat, elev_mat, res, cand, p_next)) {
+  if (!is_segment_clear(map, trav_mat, elev_mat, res, config.max_grad, p_prev,
+                        z_prev, cand, z_cand) ||
+      !is_segment_clear(map, trav_mat, elev_mat, res, config.max_grad, cand,
+                        z_cand, p_next, z_next)) {
     return false;
   }
 

@@ -18,7 +18,6 @@ constexpr const char* grid_map_topic = "grid_map";
 constexpr const char* search_tree_topic = "search_tree";
 
 // ROS param names
-constexpr const char* param_resolution = "resolution";
 constexpr const char* param_weight_grad = "weight_grad";
 constexpr const char* param_weight_xy_dist = "weight_xy_dist";
 constexpr const char* param_weight_trav = "weight_trav";
@@ -41,7 +40,6 @@ constexpr const char* param_smoother_max_trav_increase =
     "smoother.max_trav_increase";
 
 // ROS param default values
-constexpr double default_resolution = 0.1;
 constexpr double default_weight_grad = 1.26;
 constexpr double default_weight_xy_dist = 1.34;
 constexpr double default_weight_trav = 0.00706;
@@ -138,7 +136,6 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
         this, name, rclcpp::ParameterValue(default_value));
   };
 
-  declare_param(param_resolution, default_resolution);
   declare_param(param_weight_grad, default_weight_grad);
   declare_param(param_weight_xy_dist, default_weight_xy_dist);
   declare_param(param_weight_trav, default_weight_trav);
@@ -160,7 +157,6 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
                 default_smoother_max_trav_increase);
 
   // Retrieves params
-  get_parameter(param_resolution, resolution_);
   get_parameter(param_weight_grad, config_.weights.grad);
   get_parameter(param_weight_xy_dist, config_.weights.xy_dist);
   get_parameter(param_weight_trav, config_.weights.trav);

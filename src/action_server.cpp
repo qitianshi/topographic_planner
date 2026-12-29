@@ -288,12 +288,13 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_shutdown(
 
 void TopographicPlannerNode::map_callback(
     const grid_map_msgs::msg::GridMap::SharedPtr msg) {
-  // Updates the map cache with a mutex.
+  // Build a fresh GridMap so stale layers from previous maps are not retained,
+  // and keep deserialization outside map_mutex_.
+  auto new_map = std::make_shared<grid_map::GridMap>();
+  grid_map::GridMapRosConverter::fromMessage(*msg, *new_map);
+
   std::lock_guard<std::mutex> lock(map_mutex_);
-  if (!cached_map_) {
-    cached_map_ = std::make_shared<grid_map::GridMap>();
-  }
-  grid_map::GridMapRosConverter::fromMessage(*msg, *cached_map_);
+  cached_map_ = std::move(new_map);
   map_frame_id_ = msg->header.frame_id;
 }
 

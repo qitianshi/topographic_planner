@@ -222,7 +222,12 @@ class Pathfinder::Solver {
         for (int j = -1; j <= 1; ++j) {
           if (i == 0 && j == 0) continue;  // The frontier node itself
 
-          grid_map::Index next_idx(frontier_idx(0) + i, frontier_idx(1) + j);
+          const int nr = frontier_idx(0) + i;
+          const int nc = frontier_idx(1) + j;
+          if (nr < 0 || nr >= map_size_(0) || nc < 0 || nc >= map_size_(1))
+            continue;
+
+          grid_map::Index next_idx(nr, nc);
 
           if (!map_->isValid(next_idx)) continue;
 

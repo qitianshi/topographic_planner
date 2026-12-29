@@ -63,12 +63,16 @@ class Pathfinder::Solver {
     if (!map_->getIndex(start, start_idx_)) return Result::StartOutsideMap;
     if (!map_->getIndex(dest, goal_idx_)) return Result::GoalOutsideMap;
 
-    // Checks start and goal are traversable
+    // Checks start and goal are traversable and have valid elevation
     const float start_trav = (*trav_data_)(start_idx_(0), start_idx_(1));
     const float goal_trav = (*trav_data_)(goal_idx_(0), goal_idx_(1));
-    if (std::isnan(start_trav) || start_trav >= lethal_trav)
+    const float start_elev = (*elev_data_)(start_idx_(0), start_idx_(1));
+    const float goal_elev = (*elev_data_)(goal_idx_(0), goal_idx_(1));
+    if (std::isnan(start_trav) || std::isnan(start_elev) ||
+        start_trav >= lethal_trav)
       return Result::StartOccupied;
-    if (std::isnan(goal_trav) || goal_trav >= lethal_trav)
+    if (std::isnan(goal_trav) || std::isnan(goal_elev) ||
+        goal_trav >= lethal_trav)
       return Result::GoalOccupied;
 
     if (!run_search()) {
@@ -173,11 +177,13 @@ class Pathfinder::Solver {
     int pos_1d = to_1d(idx);
     closed_list_[pos_1d] = true;
     if (config_->visualization_callback) {
-      grid_map::Position p1, p2;
       int parent_1d = parents_[pos_1d];
-      map_->getPosition(to_2d(parent_1d), p1);
-      map_->getPosition(idx, p2);
-      config_->visualization_callback(p1, p2, 0);
+      if (parent_1d != pos_1d) {
+        grid_map::Position p1, p2;
+        map_->getPosition(to_2d(parent_1d), p1);
+        map_->getPosition(idx, p2);
+        config_->visualization_callback(p1, p2, 0);
+      }
     }
   }
 

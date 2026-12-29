@@ -16,6 +16,7 @@ namespace {
 constexpr const char* node_name = "topographic_planner_node";
 constexpr const char* action_name = "compute_path_to_pose";
 constexpr const char* grid_map_topic = "grid_map";
+constexpr const char* plan_topic = "plan";
 constexpr const char* search_tree_topic = "search_tree";
 
 // ROS param names
@@ -217,6 +218,9 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
       std::bind(&TopographicPlannerNode::map_callback, this,
                 std::placeholders::_1));
 
+  // Planned path publisher (Nav2 planner_server convention)
+  plan_pub_ = create_publisher<nav_msgs::msg::Path>(plan_topic, 1);
+
   // Search tree debug publisher
   marker_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(
       search_tree_topic, 10);
@@ -244,6 +248,7 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_activate(
     const rclcpp_lifecycle::State& /*state*/
 ) {
   RCLCPP_INFO_STREAM(get_logger(), "Activating " << node_name << "...");
+  plan_pub_->on_activate();
   marker_pub_->on_activate();
   action_server_->activate();
   return nav2_util::CallbackReturn::SUCCESS;
@@ -253,6 +258,7 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_deactivate(
     const rclcpp_lifecycle::State& /*state*/
 ) {
   RCLCPP_INFO_STREAM(get_logger(), "Deactivating " << node_name << "...");
+  plan_pub_->on_deactivate();
   marker_pub_->on_deactivate();
   action_server_->deactivate();
   return nav2_util::CallbackReturn::SUCCESS;
@@ -264,6 +270,7 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_cleanup(
   RCLCPP_INFO_STREAM(get_logger(), "Cleaning up " << node_name << "...");
   action_server_.reset();
   map_sub_.reset();
+  plan_pub_.reset();
   marker_pub_.reset();
   tf_listener_.reset();
   tf_buffer_.reset();
@@ -449,6 +456,9 @@ void TopographicPlannerNode::execute() {
   result->planning_time = rclcpp::Duration(planning_duration);
   result->path = to_ros_path(path, *map_copy, config_.elev_layer, map_frame,
                              now(), goal_pose.pose.orientation);
+  if (plan_pub_ && plan_pub_->get_subscription_count() > 0) {
+    plan_pub_->publish(result->path);
+  }
   action_server_->succeeded_current(result);
 }
 

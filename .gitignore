@@ -16,6 +16,9 @@ __pycache__/
 .dmypy.json
 dmypy.json
 
+# pytest
+.pytest_cache/
+
 # Environments
 .env
 .envrc

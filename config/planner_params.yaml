@@ -8,6 +8,7 @@ topographic_planner_node:
     elevation_layer_name: "elevation"
     traversability_layer_name: "traversability"
     robot_base_frame: "base_link"
+    publish_search_tree: false
     smoother:
       enabled: true
       w_data: 0.2

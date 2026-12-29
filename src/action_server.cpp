@@ -28,6 +28,7 @@ constexpr const char* param_max_gradient = "max_gradient";
 constexpr const char* param_elev_layer_name = "elevation_layer_name";
 constexpr const char* param_trav_layer_name = "traversability_layer_name";
 constexpr const char* param_robot_base_frame = "robot_base_frame";
+constexpr const char* param_publish_search_tree = "publish_search_tree";
 
 // Smoother ROS param names
 constexpr const char* param_smoother_enabled = "smoother.enabled";
@@ -50,6 +51,7 @@ constexpr double default_max_gradient = 0.577;
 constexpr const char* default_elev_layer_name = "elevation";
 constexpr const char* default_trav_layer_name = "traversability";
 constexpr const char* default_robot_base_frame = "base_link";
+constexpr bool default_publish_search_tree = false;
 
 // Smoother ROS param default values
 constexpr bool default_smoother_enabled = true;
@@ -166,6 +168,7 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
   declare_param(param_elev_layer_name, default_elev_layer_name);
   declare_param(param_trav_layer_name, default_trav_layer_name);
   declare_param(param_robot_base_frame, default_robot_base_frame);
+  declare_param(param_publish_search_tree, default_publish_search_tree);
 
   declare_param(param_smoother_enabled, default_smoother_enabled);
   declare_param(param_smoother_w_data, default_smoother_w_data);
@@ -187,6 +190,7 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
   get_parameter(param_elev_layer_name, config_.elev_layer);
   get_parameter(param_trav_layer_name, config_.trav_layer);
   get_parameter(param_robot_base_frame, robot_base_frame_);
+  get_parameter(param_publish_search_tree, publish_search_tree_);
 
   int smoother_max_iterations = 0;
   get_parameter(param_smoother_enabled, smoother_enabled_);
@@ -223,12 +227,7 @@ nav2_util::CallbackReturn TopographicPlannerNode::on_configure(
 
   // Search tree debug publisher
   marker_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(
-      search_tree_topic, 10);
-
-  // Callback for publishing a new search tree edge for debugging.
-  config_.visualization_callback = std::bind(
-      &TopographicPlannerNode::publish_search_tree, this, std::placeholders::_1,
-      std::placeholders::_2, std::placeholders::_3);
+      search_tree_topic, 1);
 
   // Compute path action
   action_server_ =
@@ -299,37 +298,34 @@ void TopographicPlannerNode::map_callback(
   map_frame_id_ = msg->header.frame_id;
 }
 
-void TopographicPlannerNode::publish_search_tree(const grid_map::Position& p1,
-                                                 const grid_map::Position& p2,
-                                                 int type) {
-  (void)type;  // Just lines for now
+void TopographicPlannerNode::publish_search_tree_markers(
+    const std::vector<geometry_msgs::msg::Point>& edge_points,
+    const std::string& frame_id) {
   if (!marker_pub_ || marker_pub_->get_subscription_count() == 0) {
     return;
   }
+
   visualization_msgs::msg::MarkerArray marker_array;
   visualization_msgs::msg::Marker marker;
-  marker.header.frame_id = map_frame_id_;
+  marker.header.frame_id = frame_id;
   marker.header.stamp = now();
   marker.ns = search_tree_topic;
-  marker.id = 0;  // TODO: Increment?
-  marker.type = visualization_msgs::msg::Marker::LINE_LIST;
-  marker.action = visualization_msgs::msg::Marker::ADD;
-  marker.scale.x = 0.05;
-  marker.color.a = 1.0;
-  marker.color.r = 0.0;
-  marker.color.g = 1.0;
-  marker.color.b = 0.0;
+  marker.id = 0;
 
-  geometry_msgs::msg::Point pt1, pt2;
-  pt1.x = p1.x();
-  pt1.y = p1.y();
-  pt1.z = 0.0;
-  pt2.x = p2.x();
-  pt2.y = p2.y();
-  pt2.z = 0.0;
-  marker.points.push_back(pt1);
-  marker.points.push_back(pt2);
-  marker_array.markers.push_back(marker);
+  if (edge_points.empty()) {
+    marker.action = visualization_msgs::msg::Marker::DELETE;
+  } else {
+    marker.type = visualization_msgs::msg::Marker::LINE_LIST;
+    marker.action = visualization_msgs::msg::Marker::ADD;
+    marker.scale.x = 0.05;
+    marker.color.a = 1.0;
+    marker.color.r = 0.0;
+    marker.color.g = 1.0;
+    marker.color.b = 0.0;
+    marker.points = edge_points;
+  }
+
+  marker_array.markers.push_back(std::move(marker));
   marker_pub_->publish(marker_array);
 }
 
@@ -418,12 +414,43 @@ void TopographicPlannerNode::execute() {
   grid_map::Position dest_pos(goal_pose.pose.position.x,
                               goal_pose.pose.position.y);
 
+  // Only attach search-tree callback when explicitly enabled and subscribed,
+  // avoiding all debug overhead during normal operation.
+  pathfinder::Config search_config = config_;
+  std::vector<geometry_msgs::msg::Point> tree_edge_points;
+  const bool record_tree = publish_search_tree_ && marker_pub_ &&
+                           marker_pub_->get_subscription_count() > 0;
+  if (record_tree) {
+    search_config.visualization_callback =
+        [&tree_edge_points, &map_copy,
+         &elev_layer = search_config.elev_layer](const grid_map::Position& p1,
+                                                 const grid_map::Position& p2,
+                                                 int /*type*/) {
+          geometry_msgs::msg::Point pt1;
+          pt1.x = p1.x();
+          pt1.y = p1.y();
+          pt1.z = sample_elevation(*map_copy, elev_layer, p1);
+
+          geometry_msgs::msg::Point pt2;
+          pt2.x = p2.x();
+          pt2.y = p2.y();
+          pt2.z = sample_elevation(*map_copy, elev_layer, p2);
+
+          tree_edge_points.push_back(pt1);
+          tree_edge_points.push_back(pt2);
+        };
+  }
+
   // Performs search and optional smoothing, timed with a monotonic steady clock
   // so planning_time is unaffected by use_sim_time or system clock jumps.
   const auto plan_start_time = std::chrono::steady_clock::now();
   pathfinder::Path path;
   pathfinder::Result pf_result =
-      pathfinder_.search(*map_copy, config_, start_pos, dest_pos, path);
+      pathfinder_.search(*map_copy, search_config, start_pos, dest_pos, path);
+
+  if (record_tree) {
+    publish_search_tree_markers(tree_edge_points, map_frame);
+  }
 
   if (pf_result == pathfinder::Result::Cancelled) {
     RCLCPP_INFO_STREAM(get_logger(), "Pathfinder search cancelled.");

@@ -3,6 +3,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include <grid_map_core/grid_map_core.hpp>
 #include <grid_map_ros/grid_map_ros.hpp>
@@ -61,9 +62,10 @@ class TopographicPlannerNode : public nav2_util::LifecycleNode {
       const std::string& target_frame, const std::string& pose_name,
       geometry_msgs::msg::PoseStamped& output_pose);
 
-  /** Publishes search tree visualization markers */
-  void publish_search_tree(const grid_map::Position& p1,
-                           const grid_map::Position& p2, int type);
+  /** Publishes accumulated search tree edges as a single LINE_LIST marker */
+  void publish_search_tree_markers(
+      const std::vector<geometry_msgs::msg::Point>& edge_points,
+      const std::string& frame_id);
 
   // Node state
   std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
@@ -87,6 +89,7 @@ class TopographicPlannerNode : public nav2_util::LifecycleNode {
   pathfinder::Config config_;
   smoother::Config smoother_config_;
   bool smoother_enabled_{true};
+  bool publish_search_tree_{false};
   std::string robot_base_frame_;
 
   // Pathfinder object

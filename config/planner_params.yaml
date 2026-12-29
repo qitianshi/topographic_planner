@@ -1,21 +1,85 @@
+# Topographic Planner Node Configuration
+# ======================================
+# Loaded by launch/topographic_planner.launch.py for topographic_planner_node,
+# a drop-in Nav2 ComputePathToPose action server for 2.5D grid_map terrain.
+
 topographic_planner_node:
   ros__parameters:
+    # A* Cost Function & Constraints
+    # ------------------------------
+    # Edge cost for moving between adjacent cells:
+    #   cost = weight_grad * |slope| + weight_xy_dist * xy_dist + weight_trav * trav
+    # where |slope| = |dz / xy_dist| (rise/run), xy_dist is in meters, and trav
+    # is the Nav2 costmap-style traversability value in [0, 252] (>= 253 or NaN
+    # is impassable).
+
+    # Weight applied to terrain slope magnitude |dz / xy_dist|.
     weight_grad: 1.26
+
+    # Weight applied to horizontal 2D step length (meters).
     weight_xy_dist: 1.34
+
+    # Weight applied to the destination cell's traversability layer value.
     weight_trav: 0.00706
+
+    # Multiplier on the octile-distance heuristic. Values > 1.0 trade strict
+    # optimality for faster (weighted A*) search; 0.0 reduces to Dijkstra.
     weight_heuristic: 3.5
+
+    # Hard slope cutoff (rise/run = tan(theta)) applied symmetrically to uphill
+    # and downhill transitions. Edges with |slope| >= max_gradient are blocked.
+    # Also inherited by the path smoother. Default 0.577 ~= tan(30 deg).
     max_gradient: 0.577
+
+    # GridMap Layers, Frames & Debug Output
+    # -------------------------------------
+    # Layer names expected in incoming /grid_map messages. Must match the layer
+    # names produced by your map source (e.g. tools/process_map_params.yaml).
     elevation_layer_name: "elevation"
     traversability_layer_name: "traversability"
+
+    # TF frame of the robot base used to look up the current pose when an
+    # incoming ComputePathToPose goal sets use_start = false.
     robot_base_frame: "base_link"
+
+    # Publish the explored A* search tree as a single batched LINE_LIST
+    # MarkerArray on /search_tree after each search (including failed searches).
+    # Zero overhead when false or when no subscriber is attached.
     publish_search_tree: false
+
+    # 2.5D Guarded Gradient-Descent Path Smoother
+    # -------------------------------------------
+    # Post-processes the A* path in place with pinned start/goal endpoints,
+    # enforcing non-lethal traversability, traversability budget, and max_grad
+    # constraints via backtracking line search.
     smoother:
+      # Enable or disable post-search path smoothing.
       enabled: true
+
+      # Anchor weight pulling each waypoint toward its original A* position.
       w_data: 0.2
+
+      # First-order Laplacian smoothness weight pulling waypoints toward the
+      # midpoint of their neighbors.
       w_smooth: 0.3
+
+      # Weight for descending the normalized traversability gradient (pushes
+      # waypoints away from rough/high-cost regions and map boundaries).
       w_trav: 0.1
+
+      # Weight for descending the along-path squared elevation slope gradient.
       w_slope: 0.05
+
+      # Maximum number of relaxation iterations per plan (0 disables smoothing).
       max_iterations: 50
+
+      # Early-stopping threshold (meters): stops when the largest waypoint
+      # displacement in an iteration drops below tolerance.
       tolerance: 0.0001
+
+      # Maximum per-iteration waypoint shift as a fraction of map resolution.
       max_step_ratio: 0.5
+
+      # Maximum allowed traversability cost increase at a smoothed waypoint
+      # relative to its original A* cell cost.
       max_trav_increase: 50.0

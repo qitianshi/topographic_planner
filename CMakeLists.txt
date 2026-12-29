@@ -73,6 +73,24 @@ install(DIRECTORY config launch
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+
+  find_package(ament_cmake_gtest REQUIRED)
+
+  ament_add_gtest(test_pathfinder test/test_pathfinder.cpp)
+  if(TARGET test_pathfinder)
+    target_link_libraries(test_pathfinder topographic_planner_core)
+    ament_target_dependencies(test_pathfinder grid_map_core)
+  endif()
+
+  ament_add_gtest(test_smoother test/test_smoother.cpp)
+  if(TARGET test_smoother)
+    target_link_libraries(test_smoother topographic_planner_core)
+    ament_target_dependencies(test_smoother grid_map_core)
+  endif()
+
+  add_executable(verify_grid_map_bag test/verify_grid_map_bag.cpp)
+  target_link_libraries(verify_grid_map_bag topographic_planner_core)
+  ament_target_dependencies(verify_grid_map_bag grid_map_core grid_map_ros)
 endif()
 
 ament_export_include_directories(include)

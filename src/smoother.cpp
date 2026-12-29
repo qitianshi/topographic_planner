@@ -174,16 +174,17 @@ grid_map::Position compute_slope_grad(const grid_map::GridMap& map,
          ((s2 * s2) / (d2 * d2)) * v2;
 }
 
-/** Checks intermediate points along a stretched segment (> res) for safety */
+/** Checks intermediate points along a segment for lethal/NaN clearance */
 bool is_segment_clear(const grid_map::GridMap& map,
                       const grid_map::Matrix& trav_mat,
                       const grid_map::Matrix& elev_mat, double res,
                       const grid_map::Position& a,
                       const grid_map::Position& b) {
   const double dist = (b - a).norm();
-  if (dist <= res) return true;
+  if (dist < min_segment_dist) return true;
 
-  const int num_steps = static_cast<int>(std::ceil(dist / (0.5 * res)));
+  const int num_steps =
+      std::max(2, static_cast<int>(std::ceil(dist / (0.25 * res))));
   for (int k = 1; k < num_steps; ++k) {
     const double t = static_cast<double>(k) / num_steps;
     const grid_map::Position sample = a + t * (b - a);

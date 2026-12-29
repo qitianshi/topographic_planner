@@ -86,9 +86,29 @@ uint16_t to_action_result(pathfinder::Result result) {
   }
 }
 
+/** Samples elevation at a world position (bilinear with nearest-cell fallback) */
+double sample_elevation(const grid_map::GridMap& map,
+                        const std::string& elev_layer,
+                        const grid_map::Position& pos) {
+  if (!map.exists(elev_layer) || !map.isInside(pos)) {
+    return 0.0;
+  }
+
+  float z = map.atPosition(elev_layer, pos,
+                           grid_map::InterpolationMethods::INTER_LINEAR);
+  if (std::isfinite(z)) {
+    return static_cast<double>(z);
+  }
+
+  z = map.atPosition(elev_layer, pos,
+                     grid_map::InterpolationMethods::INTER_NEAREST);
+  return std::isfinite(z) ? static_cast<double>(z) : 0.0;
+}
+
 /** Converts a `pathfinder::Path` to `nav_msgs::msg::Path` */
 nav_msgs::msg::Path to_ros_path(
-    const pathfinder::Path& pf_path, const std::string& frame_id,
+    const pathfinder::Path& pf_path, const grid_map::GridMap& map,
+    const std::string& elev_layer, const std::string& frame_id,
     const rclcpp::Time& stamp,
     const geometry_msgs::msg::Quaternion& goal_orientation) {
   nav_msgs::msg::Path ros_path;
@@ -100,7 +120,7 @@ nav_msgs::msg::Path to_ros_path(
     pose.header = ros_path.header;
     pose.pose.position.x = pf_path[i].x();
     pose.pose.position.y = pf_path[i].y();
-    pose.pose.position.z = 0.0;
+    pose.pose.position.z = sample_elevation(map, elev_layer, pf_path[i]);
 
     if (i < pf_path.size() - 1) {
       double yaw = std::atan2(pf_path[i + 1].y() - pf_path[i].y(),
@@ -420,8 +440,8 @@ void TopographicPlannerNode::execute() {
     smoother::smooth(*map_copy, smoother_config_, path);
   }
 
-  result->path =
-      to_ros_path(path, map_frame, now(), goal_pose.pose.orientation);
+  result->path = to_ros_path(path, *map_copy, config_.elev_layer, map_frame,
+                             now(), goal_pose.pose.orientation);
   action_server_->succeeded_current(result);
 }
 
